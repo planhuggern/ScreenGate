@@ -7,6 +7,12 @@
 
 ## Deploy pipeline
 
+Push til `ai` kjører testene i [GitHub Actions](.github/workflows/deploy.yml). På `box` sjekker en cron-jobb hvert andre minutt om testen for siste commit på `ai` har bestått. [Deploy-skriptet](scripts/deploy-box.sh) bygger før det stopper containeren, oppretter containeren på nytt og sjekker `/healthz`. Ved mislykket oppstart prøver det å starte forrige Docker-image.
+
+Utrullingen logger til `journalctl -t screengate-deploy` på `box`. Etter en mislykket oppstart hopper cron-jobben over samme commit. Fjern `.git/screengate-deployed.failed` i `~/ScreenGate` etter at årsaken er rettet hvis samme commit skal prøves igjen.
+
+Manuell utrulling ved behov
+
 1. Kjør `go test ./...`, commit endringene og push grenen `ai` til `origin`.
 2. Koble til produksjonsserveren med `ssh box` og gå til `~/ScreenGate`. Kontroller at arbeidsmappen er ren og at grenen er `ai`.
 3. Kjør følgende kommandoer i rekkefølge. Stopp ved feil før du går videre.
