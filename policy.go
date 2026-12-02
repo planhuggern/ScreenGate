@@ -10,6 +10,8 @@ import (
 
 var errInvalidPolicy = errors.New("invalid screen-time policy")
 
+const weekdayStartHour = 15
+
 type weekdayPolicy = screenpolicy.Weekday
 
 type userPolicy struct {
@@ -46,7 +48,7 @@ func validateWeekdayPolicies(days []weekdayPolicy) error {
 }
 
 func (p userPolicy) rules(date string) *screenpolicy.Rules {
-	return &screenpolicy.Rules{DailyQuotaSeconds: p.DailyQuotaSeconds, Paused: p.Paused, WarningOnly: p.WarningOnly, Weekdays: p.Weekdays, BonusSeconds: p.BonusSeconds, BonusDate: date}
+	return &screenpolicy.Rules{DailyQuotaSeconds: p.DailyQuotaSeconds, Paused: p.Paused, WarningOnly: p.WarningOnly, WeekdayStartHour: weekdayStartHour, Weekdays: p.Weekdays, BonusSeconds: p.BonusSeconds, BonusDate: date}
 }
 
 func (p userPolicy) scheduleAllows(at time.Time) bool {
@@ -57,39 +59,43 @@ func nextLocalMidnight(at time.Time) time.Time {
 	return screenpolicy.MidnightAfter(at)
 }
 
-func (p userPolicy) nextScheduleState(at time.Time, allowed bool) time.Time {
-	return p.rules("").NextState(at, allowed)
-}
-
 func evaluatePolicy(p userPolicy, total int, now time.Time) policyDecision {
-	quota := p.rules(now.Format("2006-01-02")).QuotaAt(now)
+	rules := p.rules(now.Format("2006-01-02"))
+	quota := rules.QuotaAt(now)
 	d := policyDecision{Action: "allow", Reason: "allowed", QuotaSeconds: quota, Unlimited: quota == 0, NextTransitionAt: nextLocalMidnight(now)}
 	if quota > 0 {
 		d.RemainingSeconds = max(0, quota-total)
 	}
-	if p.Paused {
+	hardLock := rules.BeforeWeekdayStart(now)
+	if p.Paused && !hardLock {
 		d.Action, d.Reason = "lock", "paused"
 		return d
 	}
-	if !p.scheduleAllows(now) {
+	if !rules.Allows(now) {
 		d.Action, d.Reason = "lock", "schedule"
-		d.NextAllowedAt = p.nextScheduleState(now, true)
+		if hardLock {
+			d.Reason = screenpolicy.WeekdayStartReason
+			d.NextTransitionAt = time.Date(now.Year(), now.Month(), now.Day(), weekdayStartHour, 0, 0, 0, now.Location())
+		}
+		if !p.Paused {
+			d.NextAllowedAt = rules.NextState(now, true)
+		}
 		if !d.NextAllowedAt.IsZero() && d.NextAllowedAt.Before(d.NextTransitionAt) {
 			d.NextTransitionAt = d.NextAllowedAt
 		}
 	} else if quota > 0 && total >= quota {
 		d.Action, d.Reason = "lock", "quota"
 		next := nextLocalMidnight(now)
-		if p.scheduleAllows(next) {
+		if rules.Allows(next) {
 			d.NextAllowedAt = next
 		} else {
-			d.NextAllowedAt = p.nextScheduleState(next, true)
+			d.NextAllowedAt = rules.NextState(next, true)
 		}
 	} else {
 		// Only the current calendar day can affect this lease. The quota and
 		// bonus are recalculated at midnight even for overnight windows.
 		for candidate := now.Truncate(time.Minute).Add(time.Minute); candidate.Before(d.NextTransitionAt); candidate = candidate.Add(time.Minute) {
-			if !p.scheduleAllows(candidate) {
+			if !rules.Allows(candidate) {
 				d.NextTransitionAt = candidate
 				break
 			}
@@ -99,7 +105,7 @@ func evaluatePolicy(p userPolicy, total int, now time.Time) policyDecision {
 			d.LeaseSeconds = min(d.LeaseSeconds, d.RemainingSeconds)
 		}
 		d.LeaseSeconds = min(d.LeaseSeconds, max(0, int(d.NextTransitionAt.Sub(now)/time.Second)))
-		if !p.scheduleAllows(d.NextTransitionAt) {
+		if !rules.Allows(d.NextTransitionAt) {
 			d.NextLockAt = d.NextTransitionAt
 		}
 	}

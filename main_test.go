@@ -19,7 +19,7 @@ func testApplication(t *testing.T) *application {
 	}
 	t.Cleanup(func() { repository.close() })
 	app := newApplication(repository)
-	app.service.now = func() time.Time { return time.Date(2026, 9, 18, 12, 0, 0, 0, time.Local) }
+	app.service.now = func() time.Time { return time.Date(2026, 9, 18, 15, 0, 0, 0, time.Local) }
 	return app
 }
 

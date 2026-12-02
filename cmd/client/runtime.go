@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"screengate/internal/screenpolicy"
 )
 
 // The functions and timers supplied by Windows startup. Tests supply substitutes
@@ -160,17 +162,19 @@ func (c *clientLoop) enforce(now time.Time) {
 		}
 	}
 	warningOnly := c.state.CachedPolicy != nil && c.state.CachedPolicy.WarningOnly
+	hardLock := c.state.Reason == screenpolicy.WeekdayStartReason ||
+		(warningOnly && c.state.CachedPolicy.BeforeWeekdayStart(c.state.policyTime(now)))
 	// Keep the window on the user's desktop even while Windows is locked, so
 	// it is already there on unlock. Warning-only mode also reports parent pauses.
 	expired := !allowed && c.state.ServerContacted && c.state.LocalBlockReason == "" &&
 		(c.state.Reason == "quota" || c.state.Reason == "schedule" || (warningOnly && c.state.Reason == "paused") ||
-			(c.state.Action == "allow" && c.state.warningRemaining(now) <= 0))
+			(c.state.Action == "allow" && c.state.warningRemaining(now) <= 0) || hardLock)
 	if c.runtime.setExpiredWarning != nil {
 		if err := c.runtime.setExpiredWarning(expired); err != nil {
 			log.Printf("expired warning error: %v", err)
 		}
 	}
-	blocked := !allowed && c.sessionState != "locked" && !warningOnly
+	blocked := !allowed && c.sessionState != "locked" && (hardLock || !warningOnly)
 	c.guard.poll(blocked, now, c.runtime.lock, func() {
 		log.Printf("test_mode=true would_lock=true action=%s reason=%s remaining_seconds=%d", c.state.Action, c.state.Reason, c.state.RemainingSeconds)
 	})

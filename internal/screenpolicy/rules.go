@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const WeekdayStartReason = "weekday_start"
+
 // An unconfigured weekday inherits the default quota and allows all day.
 // Zero quota means unlimited; Disabled prohibits the entire calendar day.
 type Weekday struct {
@@ -22,6 +24,7 @@ type Rules struct {
 	DailyQuotaSeconds int       `json:"daily_quota_seconds"`
 	Paused            bool      `json:"paused"`
 	WarningOnly       bool      `json:"warning_only"`
+	WeekdayStartHour  int       `json:"weekday_start_hour,omitempty"`
 	Weekdays          []Weekday `json:"weekdays"`
 	BonusSeconds      int       `json:"bonus_seconds"`
 	BonusDate         string    `json:"bonus_date"`
@@ -44,6 +47,9 @@ func ValidateWeekdays(days []Weekday) error {
 func (r Rules) Validate() error {
 	if r.DailyQuotaSeconds < 0 || r.DailyQuotaSeconds > 86400 || r.BonusSeconds < 0 || r.BonusSeconds > 86400 {
 		return errors.New("invalid policy quota or bonus")
+	}
+	if r.WeekdayStartHour < 0 || r.WeekdayStartHour > 23 {
+		return errors.New("invalid weekday start hour")
 	}
 	if _, err := time.Parse("2006-01-02", r.BonusDate); err != nil {
 		return errors.New("invalid bonus date")
@@ -68,7 +74,14 @@ func (r Rules) QuotaAt(at time.Time) int {
 	return quota
 }
 
+func (r Rules) BeforeWeekdayStart(at time.Time) bool {
+	return at.Weekday() >= time.Monday && at.Weekday() <= time.Friday && at.Hour() < r.WeekdayStartHour
+}
+
 func (r Rules) Allows(at time.Time) bool {
+	if r.BeforeWeekdayStart(at) {
+		return false
+	}
 	day := r.Day(at.Weekday())
 	if day.Disabled {
 		return false

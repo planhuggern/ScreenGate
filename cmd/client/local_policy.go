@@ -15,13 +15,17 @@ func (s *clientState) policyLocation() *time.Location {
 	return time.FixedZone("server", s.PolicyUTCOffset)
 }
 
+func (s *clientState) policyTime(now time.Time) time.Time {
+	return now.Add(s.ServerClockOffset).In(s.policyLocation())
+}
+
 // Refresh calendar rules without refilling today's authoritative rest quota.
 // Only moving to a later date grants that day's downloaded quota.
 func (s *clientState) refreshPolicy(now time.Time) {
 	if s.CachedPolicy == nil || !s.ServerContacted || s.LocalBlockReason != "" {
 		return
 	}
-	at := now.Add(s.ServerClockOffset).In(s.policyLocation())
+	at := s.policyTime(now)
 	date := at.Format("2006-01-02")
 	if date < s.PolicyDate {
 		s.invalidate("clock_changed")
@@ -36,6 +40,8 @@ func (s *clientState) refreshPolicy(now time.Time) {
 	allows := s.CachedPolicy.Allows(at)
 	s.Action, s.Reason = "allow", "allowed"
 	switch {
+	case s.CachedPolicy.BeforeWeekdayStart(at):
+		s.Action, s.Reason = "lock", screenpolicy.WeekdayStartReason
 	case s.CachedPolicy.Paused:
 		s.Action, s.Reason = "lock", "paused"
 	case !allows:

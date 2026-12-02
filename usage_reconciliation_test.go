@@ -65,7 +65,7 @@ func TestUsageReconciliationChargesOnceAcrossRetriesAndSessionChanges(t *testing
 func TestUsageReconciliationCombinesDevicesAndCurrentParentRules(t *testing.T) {
 	s := testApplication(t).service
 	s.location = time.UTC
-	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 10, 28, 15, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	if err := s.setUserQuota("child", 1800); err != nil {
 		t.Fatal(err)

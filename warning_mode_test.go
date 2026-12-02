@@ -122,7 +122,7 @@ func TestWarningModeMigrationAndDatabaseRestart(t *testing.T) {
 func TestHeartbeatPublishesWarningModeAndKeepsCountingOverQuota(t *testing.T) {
 	a := securedApplication(t)
 	d := enrolledDevice(t, a, "child", "pc")
-	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 9, 15, 0, 0, 0, time.UTC)
 	a.service.now = func() time.Time { return now }
 	a.service.location = time.UTC
 	if err := a.service.setUserQuota(d.User, 60); err != nil {

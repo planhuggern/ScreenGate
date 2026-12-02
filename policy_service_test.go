@@ -91,7 +91,7 @@ func TestMeasuredActivityAcrossDST(t *testing.T) {
 
 func TestBonusExpiresAndNeverBypassesPauseOrSchedule(t *testing.T) {
 	s := testApplication(t).service
-	now := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 9, 18, 15, 0, 0, 0, time.UTC)
 	s.location = time.UTC
 	s.now = func() time.Time { return now }
 	if err := s.setUserQuota("child", 60); err != nil {

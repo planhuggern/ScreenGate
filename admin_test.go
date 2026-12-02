@@ -15,7 +15,7 @@ import (
 
 func TestAdminControlWorkflow(t *testing.T) {
 	a := securedApplication(t)
-	now := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 9, 18, 15, 0, 0, 0, time.UTC)
 	a.service.location = time.UTC
 	a.service.now = func() time.Time { return now }
 	post := func(path string, form url.Values) {
@@ -26,7 +26,7 @@ func TestAdminControlWorkflow(t *testing.T) {
 		}
 	}
 	post("/user-quota", url.Values{"user": {"child"}, "hours": {"1"}, "minutes": {"0"}})
-	post("/user-policy", url.Values{"user": {"child"}, "day_5_enabled": {"on"}, "day_5_hours": {"2"}, "day_5_minutes": {"0"}, "day_5_start": {"13:00"}, "day_5_end": {"20:00"}})
+	post("/user-policy", url.Values{"user": {"child"}, "day_5_enabled": {"on"}, "day_5_hours": {"2"}, "day_5_minutes": {"0"}, "day_5_start": {"16:00"}, "day_5_end": {"20:00"}})
 	policy, err := a.service.userPolicy("child")
 	if err != nil {
 		t.Fatal(err)

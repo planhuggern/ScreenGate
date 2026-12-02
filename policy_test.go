@@ -16,7 +16,7 @@ func osloLocation(t *testing.T) *time.Location {
 }
 
 func TestPolicyDecisions(t *testing.T) {
-	now := time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC) // Monday
+	now := time.Date(2026, 9, 14, 15, 0, 0, 0, time.UTC) // Monday
 	base := userPolicy{DailyQuotaSeconds: 3600}
 	tests := []struct {
 		name             string
@@ -34,12 +34,12 @@ func TestPolicyDecisions(t *testing.T) {
 		{"unlimited", userPolicy{}, 86400, now, "allow", "allowed", 0, 90},
 		{"pause unlimited", userPolicy{Paused: true}, 0, now, "lock", "paused", 0, 0},
 		{"bonus", userPolicy{DailyQuotaSeconds: 3600, BonusSeconds: 900}, 3600, now, "allow", "allowed", 900, 90},
-		{"midnight lease", base, 0, now.Add(11*time.Hour + 59*time.Minute + 45*time.Second), "allow", "allowed", 3600, 15},
+		{"midnight lease", base, 0, nextLocalMidnight(now).Add(-15 * time.Second), "allow", "allowed", 3600, 15},
 		{"weekday override", userPolicy{DailyQuotaSeconds: 3600, Weekdays: []weekdayPolicy{{Weekday: 1, Configured: true, QuotaSeconds: 7200, EndMinute: 1440}}}, 3600, now, "allow", "allowed", 3600, 90},
 		{"inherited day", userPolicy{DailyQuotaSeconds: 3600, Weekdays: []weekdayPolicy{{Weekday: 1, Configured: false, QuotaSeconds: 7200}}}, 3500, now, "allow", "allowed", 100, 90},
 		{"disabled day", userPolicy{Weekdays: []weekdayPolicy{{Weekday: 1, Configured: true, Disabled: true, EndMinute: 1440}}}, 0, now, "lock", "schedule", 0, 0},
-		{"outside window", userPolicy{Weekdays: []weekdayPolicy{{Weekday: 1, Configured: true, StartMinute: 13 * 60, EndMinute: 20 * 60}}}, 0, now, "lock", "schedule", 0, 0},
-		{"closing window", userPolicy{Weekdays: []weekdayPolicy{{Weekday: 1, Configured: true, StartMinute: 8 * 60, EndMinute: 12*60 + 1}}}, 0, now.Add(45 * time.Second), "allow", "allowed", 0, 15},
+		{"outside window", userPolicy{Weekdays: []weekdayPolicy{{Weekday: 1, Configured: true, StartMinute: 16 * 60, EndMinute: 20 * 60}}}, 0, now, "lock", "schedule", 0, 0},
+		{"closing window", userPolicy{Weekdays: []weekdayPolicy{{Weekday: 1, Configured: true, StartMinute: 8 * 60, EndMinute: 15*60 + 1}}}, 0, now.Add(45 * time.Second), "allow", "allowed", 0, 15},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

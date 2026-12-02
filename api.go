@@ -73,7 +73,8 @@ func (a *application) heartbeatHandler(w http.ResponseWriter, r *http.Request) {
 	}()
 	payload := struct {
 		*heartbeat
-		ActiveSeconds *int `json:"active_seconds"`
+		ActiveSeconds        *int `json:"active_seconds"`
+		SupportsWeekdayStart bool `json:"supports_weekday_start"`
 	}{heartbeat: &h}
 	if err := decodeJSON(w, r, &payload); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid JSON")
@@ -107,6 +108,11 @@ func (a *application) heartbeatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	status, monitorReason = http.StatusOK, result.Reason
 	a.recordDeviceSeen(r, result.ReportedAt)
+	if result.Reason == screenpolicy.WeekdayStartReason && !payload.SupportsWeekdayStart {
+		// Older clients accept a standalone lock but cannot validate this rule in a snapshot.
+		result.Policy = nil
+		result.Reason = "schedule"
+	}
 	writeJSON(w, http.StatusOK, response{
 		Policy: result.Policy, UsageAck: result.UsageAck, Timezone: result.Timezone,
 		Action: result.Action, Message: "ok", Reason: result.Reason,

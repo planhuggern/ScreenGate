@@ -17,7 +17,7 @@ import (
 )
 
 // Bump for each client release, including fixes distributed by the updater.
-const clientVersion = "2026.11.25.1"
+const clientVersion = "2026.12.02.1"
 
 type heartbeat struct {
 	SessionDiagnostics *sessiondiag.Report `json:"session_diagnostics,omitempty"`
@@ -113,14 +113,15 @@ func postHeartbeat(ctx context.Context, client *http.Client, endpoint, token str
 	// Send measured intervals and their saved quota snapshot. Legacy activity
 	// counters stay on disk; the server computes the shared balance from usage.
 	payload := struct {
-		SessionDiagnostics *sessiondiag.Report `json:"session_diagnostics,omitempty"`
-		DeviceID           string              `json:"device_id"`
-		User               string              `json:"user"`
-		HeartbeatID        string              `json:"heartbeat_id"`
-		Locked             bool                `json:"locked"`
-		ClientVersion      string              `json:"client_version"`
-		Usage              *usageBatch         `json:"usage,omitempty"`
-	}{report.SessionDiagnostics, report.DeviceID, report.User, report.HeartbeatID, report.SessionState == "locked", clientVersion, report.Usage}
+		SessionDiagnostics   *sessiondiag.Report `json:"session_diagnostics,omitempty"`
+		DeviceID             string              `json:"device_id"`
+		User                 string              `json:"user"`
+		HeartbeatID          string              `json:"heartbeat_id"`
+		Locked               bool                `json:"locked"`
+		ClientVersion        string              `json:"client_version"`
+		Usage                *usageBatch         `json:"usage,omitempty"`
+		SupportsWeekdayStart bool                `json:"supports_weekday_start"`
+	}{report.SessionDiagnostics, report.DeviceID, report.User, report.HeartbeatID, report.SessionState == "locked", clientVersion, report.Usage, true}
 	httpResponse, err := postJSON(ctx, client, endpoint, token, payload)
 	if err != nil {
 		return response{}, err
@@ -183,6 +184,8 @@ func postHeartbeat(ctx context.Context, client *http.Client, endpoint, token str
 		}
 		action, reason := "allow", "allowed"
 		switch {
+		case result.Policy.BeforeWeekdayStart(at):
+			action, reason = "lock", screenpolicy.WeekdayStartReason
 		case result.Policy.Paused:
 			action, reason = "lock", "paused"
 		case !result.Policy.Allows(at):

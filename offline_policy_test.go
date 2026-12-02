@@ -5,7 +5,57 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"screengate/internal/screenpolicy"
 )
+
+func TestHeartbeatEnforcesWeekdayStart(t *testing.T) {
+	a := securedApplication(t)
+	d := enrolledDevice(t, a, "child", "pc")
+	location := osloLocation(t)
+	now := time.Date(2026, 11, 9, 14, 59, 59, 0, location)
+	a.service.now = func() time.Time { return now }
+	a.service.location = location
+	if err := a.service.setUserWarningOnly(d.User, true); err != nil {
+		t.Fatal(err)
+	}
+	// Sunday's overnight rule must not grant access on Monday morning.
+	if err := a.service.setWeekdayPolicies(d.User, []weekdayPolicy{
+		{Weekday: int(time.Sunday), Configured: true, StartMinute: 22 * 60, EndMinute: 15 * 60},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	heartbeat := func(supportsWeekdayStart bool) response {
+		t.Helper()
+		body, err := json.Marshal(map[string]any{
+			"user": d.User, "device_id": d.DeviceID, "supports_weekday_start": supportsWeekdayStart,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := serve(a, deviceRequest(d.Token, string(body)))
+		var got response
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("heartbeat: %d %v %s", w.Code, err, w.Body.String())
+		}
+		return got
+	}
+	if got := heartbeat(true); got.Action != "lock" || got.Reason != screenpolicy.WeekdayStartReason ||
+		got.Policy == nil || !got.Policy.WarningOnly || got.Policy.Allows(now) || !got.NextAllowedAt.Equal(now.Add(time.Second)) {
+		t.Fatalf("weekday lock: %+v", got)
+	}
+	if got := heartbeat(false); got.Action != "lock" || got.Reason != "schedule" || got.Policy != nil {
+		t.Fatalf("legacy lock: %+v", got)
+	}
+	now = now.Add(time.Second)
+	if got := heartbeat(true); got.Action != "allow" {
+		t.Fatalf("weekday at 15:00: %+v", got)
+	}
+	now = time.Date(2026, 11, 14, 9, 0, 0, 0, location)
+	if got := heartbeat(true); got.Action != "allow" {
+		t.Fatalf("Saturday morning: %+v", got)
+	}
+}
 
 func TestHeartbeatPublishesCalendarRulesAlongsideCurrentDecision(t *testing.T) {
 	a := securedApplication(t)
