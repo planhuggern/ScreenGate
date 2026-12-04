@@ -38,10 +38,11 @@ func (s *clientState) refreshPolicy(now time.Time) {
 		s.NextScheduleCheck = time.Time{}
 	}
 	allows := s.CachedPolicy.Allows(at)
+	_, hardReason := s.CachedPolicy.HardStart(at)
 	s.Action, s.Reason = "allow", "allowed"
 	switch {
-	case s.CachedPolicy.BeforeWeekdayStart(at):
-		s.Action, s.Reason = "lock", screenpolicy.WeekdayStartReason
+	case hardReason != "":
+		s.Action, s.Reason = "lock", hardReason
 	case s.CachedPolicy.Paused:
 		s.Action, s.Reason = "lock", "paused"
 	case !allows:

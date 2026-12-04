@@ -162,8 +162,11 @@ func (c *clientLoop) enforce(now time.Time) {
 		}
 	}
 	warningOnly := c.state.CachedPolicy != nil && c.state.CachedPolicy.WarningOnly
-	hardLock := c.state.Reason == screenpolicy.WeekdayStartReason ||
-		(warningOnly && c.state.CachedPolicy.BeforeWeekdayStart(c.state.policyTime(now)))
+	hardLock := c.state.Reason == screenpolicy.WeekdayStartReason || c.state.Reason == screenpolicy.WeekendStartReason
+	if warningOnly && !hardLock {
+		_, reason := c.state.CachedPolicy.HardStart(c.state.policyTime(now))
+		hardLock = reason != ""
+	}
 	// Keep the window on the user's desktop even while Windows is locked, so
 	// it is already there on unlock. Warning-only mode also reports parent pauses.
 	expired := !allowed && c.state.ServerContacted && c.state.LocalBlockReason == "" &&

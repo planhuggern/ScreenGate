@@ -7,6 +7,7 @@ import (
 )
 
 const WeekdayStartReason = "weekday_start"
+const WeekendStartReason = "weekend_start"
 
 // An unconfigured weekday inherits the default quota and allows all day.
 // Zero quota means unlimited; Disabled prohibits the entire calendar day.
@@ -21,13 +22,14 @@ type Weekday struct {
 
 // Rules is a snapshot. A bonus belongs only to BonusDate; pause has no expiry.
 type Rules struct {
-	DailyQuotaSeconds int       `json:"daily_quota_seconds"`
-	Paused            bool      `json:"paused"`
-	WarningOnly       bool      `json:"warning_only"`
-	WeekdayStartHour  int       `json:"weekday_start_hour,omitempty"`
-	Weekdays          []Weekday `json:"weekdays"`
-	BonusSeconds      int       `json:"bonus_seconds"`
-	BonusDate         string    `json:"bonus_date"`
+	DailyQuotaSeconds  int       `json:"daily_quota_seconds"`
+	Paused             bool      `json:"paused"`
+	WarningOnly        bool      `json:"warning_only"`
+	WeekdayStartHour   int       `json:"weekday_start_hour,omitempty"`
+	WeekendStartMinute int       `json:"weekend_start_minute,omitempty"`
+	Weekdays           []Weekday `json:"weekdays"`
+	BonusSeconds       int       `json:"bonus_seconds"`
+	BonusDate          string    `json:"bonus_date"`
 }
 
 func ValidateWeekdays(days []Weekday) error {
@@ -50,6 +52,9 @@ func (r Rules) Validate() error {
 	}
 	if r.WeekdayStartHour < 0 || r.WeekdayStartHour > 23 {
 		return errors.New("invalid weekday start hour")
+	}
+	if r.WeekendStartMinute < 0 || r.WeekendStartMinute >= 1440 {
+		return errors.New("invalid weekend start minute")
 	}
 	if _, err := time.Parse("2006-01-02", r.BonusDate); err != nil {
 		return errors.New("invalid bonus date")
@@ -74,12 +79,20 @@ func (r Rules) QuotaAt(at time.Time) int {
 	return quota
 }
 
-func (r Rules) BeforeWeekdayStart(at time.Time) bool {
-	return at.Weekday() >= time.Monday && at.Weekday() <= time.Friday && at.Hour() < r.WeekdayStartHour
+// HardStart returns the opening boundary and reason while the hard lock applies.
+func (r Rules) HardStart(at time.Time) (time.Time, string) {
+	minute, reason := r.WeekdayStartHour*60, WeekdayStartReason
+	if at.Weekday() == time.Saturday || at.Weekday() == time.Sunday {
+		minute, reason = r.WeekendStartMinute, WeekendStartReason
+	}
+	if at.Hour()*60+at.Minute() >= minute {
+		return time.Time{}, ""
+	}
+	return time.Date(at.Year(), at.Month(), at.Day(), minute/60, minute%60, 0, 0, at.Location()), reason
 }
 
 func (r Rules) Allows(at time.Time) bool {
-	if r.BeforeWeekdayStart(at) {
+	if _, reason := r.HardStart(at); reason != "" {
 		return false
 	}
 	day := r.Day(at.Weekday())

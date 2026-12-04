@@ -159,6 +159,8 @@ func policyStatus(item activity) (label, tone, detail string) {
 	switch {
 	case item.Reason == screenpolicy.WeekdayStartReason:
 		return "Skjermfri tid", "slate", "Skjermtilgang er sperret før kl. 15.00 på hverdager."
+	case item.Reason == screenpolicy.WeekendStartReason:
+		return "Skjermfri tid", "slate", "Skjermtilgang er sperret før kl. 08.30 på lørdager og søndager."
 	case item.WarningOnly && item.Action == "lock":
 		return "Kun advarsel", "amber", "Skjermtiden er stengt. PC-en viser en vedvarende advarsel og kan fortsatt brukes."
 	case item.Paused || item.Reason == "paused":

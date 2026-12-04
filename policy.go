@@ -11,6 +11,7 @@ import (
 var errInvalidPolicy = errors.New("invalid screen-time policy")
 
 const weekdayStartHour = 15
+const weekendStartMinute = 8*60 + 30
 
 type weekdayPolicy = screenpolicy.Weekday
 
@@ -48,7 +49,11 @@ func validateWeekdayPolicies(days []weekdayPolicy) error {
 }
 
 func (p userPolicy) rules(date string) *screenpolicy.Rules {
-	return &screenpolicy.Rules{DailyQuotaSeconds: p.DailyQuotaSeconds, Paused: p.Paused, WarningOnly: p.WarningOnly, WeekdayStartHour: weekdayStartHour, Weekdays: p.Weekdays, BonusSeconds: p.BonusSeconds, BonusDate: date}
+	return &screenpolicy.Rules{
+		DailyQuotaSeconds: p.DailyQuotaSeconds, Paused: p.Paused, WarningOnly: p.WarningOnly,
+		WeekdayStartHour: weekdayStartHour, WeekendStartMinute: weekendStartMinute,
+		Weekdays: p.Weekdays, BonusSeconds: p.BonusSeconds, BonusDate: date,
+	}
 }
 
 func (p userPolicy) scheduleAllows(at time.Time) bool {
@@ -66,16 +71,16 @@ func evaluatePolicy(p userPolicy, total int, now time.Time) policyDecision {
 	if quota > 0 {
 		d.RemainingSeconds = max(0, quota-total)
 	}
-	hardLock := rules.BeforeWeekdayStart(now)
-	if p.Paused && !hardLock {
+	hardStart, hardReason := rules.HardStart(now)
+	if p.Paused && hardReason == "" {
 		d.Action, d.Reason = "lock", "paused"
 		return d
 	}
 	if !rules.Allows(now) {
 		d.Action, d.Reason = "lock", "schedule"
-		if hardLock {
-			d.Reason = screenpolicy.WeekdayStartReason
-			d.NextTransitionAt = time.Date(now.Year(), now.Month(), now.Day(), weekdayStartHour, 0, 0, 0, now.Location())
+		if hardReason != "" {
+			d.Reason = hardReason
+			d.NextTransitionAt = hardStart
 		}
 		if !p.Paused {
 			d.NextAllowedAt = rules.NextState(now, true)

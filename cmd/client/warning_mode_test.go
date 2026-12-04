@@ -9,28 +9,42 @@ import (
 	"screengate/internal/screenpolicy"
 )
 
-func TestWeekdayStartLocksOfflineInWarningMode(t *testing.T) {
-	sunday := osloTime(t, "2026-11-08 23:59:59")
-	monday := sunday.Add(time.Second)
-	state := cachedState(t, sunday, screenpolicy.Rules{WarningOnly: true, WeekdayStartHour: 15}, 0)
-	locks := 0
-	client := clientLoop{
-		state: state, sessionState: "active", guard: enforcement{enabled: true},
-		runtime: clientRuntime{lock: func() { locks++ }},
-	}
-	client.enforce(sunday)
-	if locks != 0 || !client.state.ScheduledLockAt.Equal(monday) {
-		t.Fatalf("Sunday night: locks=%d scheduled=%v", locks, client.state.ScheduledLockAt)
-	}
-	client.enforce(monday)
-	if locks != 1 || client.state.Reason != screenpolicy.WeekdayStartReason {
-		t.Fatalf("Monday at midnight: locks=%d reason=%s", locks, client.state.Reason)
-	}
-	opening := monday.Add(15 * time.Hour)
-	client.enforce(opening.Add(-time.Second))
-	client.enforce(opening)
-	if locks != 2 || !client.state.allowed(opening) {
-		t.Fatalf("Monday at 15:00: locks=%d reason=%s", locks, client.state.Reason)
+func TestHardStartLocksOfflineInWarningMode(t *testing.T) {
+	for _, test := range []struct {
+		day, midnight string
+		startMinute   int
+		reason        string
+	}{
+		{"Saturday", "2026-11-07 00:00:00", 8*60 + 30, screenpolicy.WeekendStartReason},
+		{"Sunday", "2026-11-08 00:00:00", 8*60 + 30, screenpolicy.WeekendStartReason},
+		{"Monday", "2026-11-09 00:00:00", 15 * 60, screenpolicy.WeekdayStartReason},
+	} {
+		t.Run(test.day, func(t *testing.T) {
+			midnight := osloTime(t, test.midnight)
+			before := midnight.Add(-time.Second)
+			state := cachedState(t, before, screenpolicy.Rules{
+				WarningOnly: true, WeekdayStartHour: 15, WeekendStartMinute: 8*60 + 30,
+			}, 0)
+			locks := 0
+			client := clientLoop{
+				state: state, sessionState: "active", guard: enforcement{enabled: true},
+				runtime: clientRuntime{lock: func() { locks++ }},
+			}
+			client.enforce(before)
+			if locks != 0 || !client.state.ScheduledLockAt.Equal(midnight) {
+				t.Fatalf("before midnight: locks=%d scheduled=%v", locks, client.state.ScheduledLockAt)
+			}
+			client.enforce(midnight)
+			if locks != 1 || client.state.Reason != test.reason {
+				t.Fatalf("at midnight: locks=%d reason=%s", locks, client.state.Reason)
+			}
+			opening := midnight.Add(time.Duration(test.startMinute) * time.Minute)
+			client.enforce(opening.Add(-time.Second))
+			client.enforce(opening)
+			if locks != 2 || !client.state.allowed(opening) {
+				t.Fatalf("at opening: locks=%d reason=%s", locks, client.state.Reason)
+			}
+		})
 	}
 }
 

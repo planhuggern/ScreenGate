@@ -108,7 +108,8 @@ func (a *application) heartbeatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	status, monitorReason = http.StatusOK, result.Reason
 	a.recordDeviceSeen(r, result.ReportedAt)
-	if result.Reason == screenpolicy.WeekdayStartReason && !payload.SupportsWeekdayStart {
+	if (result.Reason == screenpolicy.WeekdayStartReason && !payload.SupportsWeekdayStart) ||
+		(result.Reason == screenpolicy.WeekendStartReason && h.ClientVersion < "2026.12.04.1") {
 		// Older clients accept a standalone lock but cannot validate this rule in a snapshot.
 		result.Policy = nil
 		result.Reason = "schedule"

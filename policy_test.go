@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 	_ "time/tzdata"
+
+	"screengate/internal/screenpolicy"
 )
 
 func osloLocation(t *testing.T) *time.Location {
@@ -53,18 +55,21 @@ func TestPolicyDecisions(t *testing.T) {
 
 func TestOvernightWindowUsesPreviousDayAndCurrentQuota(t *testing.T) {
 	p := userPolicy{DailyQuotaSeconds: 3600, Weekdays: []weekdayPolicy{
-		{Weekday: 5, Configured: true, StartMinute: 22 * 60, EndMinute: 2 * 60, QuotaSeconds: 7200},
+		{Weekday: 5, Configured: true, StartMinute: 22 * 60, EndMinute: 9 * 60, QuotaSeconds: 7200},
 		{Weekday: 6, Configured: true, StartMinute: 10 * 60, EndMinute: 20 * 60, QuotaSeconds: 1800},
 	}}
 	friday := time.Date(2026, 9, 18, 23, 0, 0, 0, time.UTC)
 	if got := evaluatePolicy(p, 3600, friday); got.Action != "allow" || got.QuotaSeconds != 7200 {
 		t.Fatalf("Friday: %+v", got)
 	}
-	saturday := friday.Add(2 * time.Hour)
+	saturday := friday.Add(9*time.Hour + 30*time.Minute)
+	if got := evaluatePolicy(p, 1000, saturday.Add(-time.Second)); got.Reason != screenpolicy.WeekendStartReason || !got.NextAllowedAt.Equal(saturday) {
+		t.Fatalf("Saturday before hard start: %+v", got)
+	}
 	if got := evaluatePolicy(p, 1000, saturday); got.Action != "allow" || got.QuotaSeconds != 1800 {
 		t.Fatalf("Saturday overnight: %+v", got)
 	}
-	if got := evaluatePolicy(p, 1000, saturday.Add(time.Hour)); got.Action != "lock" || !got.NextAllowedAt.Equal(saturday.Add(9*time.Hour)) {
+	if got := evaluatePolicy(p, 1000, saturday.Add(30*time.Minute)); got.Action != "lock" || !got.NextAllowedAt.Equal(saturday.Add(90*time.Minute)) {
 		t.Fatalf("Saturday closing: %+v", got)
 	}
 	p.Weekdays[1].Disabled = true
@@ -75,16 +80,15 @@ func TestOvernightWindowUsesPreviousDayAndCurrentQuota(t *testing.T) {
 
 func TestScheduleTransitionsAcrossDST(t *testing.T) {
 	location := osloLocation(t)
-	p := userPolicy{Weekdays: []weekdayPolicy{{Weekday: 0, Configured: true, StartMinute: 2 * 60, EndMinute: 4 * 60}}}
+	rules := screenpolicy.Rules{Weekdays: []weekdayPolicy{{Weekday: 0, Configured: true, StartMinute: 2 * 60, EndMinute: 4 * 60}}}
 	beforeSpring := time.Date(2026, 3, 29, 0, 59, 50, 0, time.UTC).In(location) // 01:59:50 CET
-	got := evaluatePolicy(p, 0, beforeSpring)
-	want := beforeSpring.Add(10 * time.Second) // 03:00 CEST; 02:00 did not exist
-	if got.Action != "lock" || !got.NextAllowedAt.Equal(want) {
-		t.Fatalf("spring transition: %+v, want next %s", got, want)
+	want := beforeSpring.Add(10 * time.Second)                                  // 03:00 CEST; 02:00 did not exist
+	if got := rules.NextState(beforeSpring, true); rules.Allows(beforeSpring) || !got.Equal(want) {
+		t.Fatalf("spring transition: %s, want next %s", got, want)
 	}
 	firstAutumn := time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC).In(location)
 	secondAutumn := firstAutumn.Add(time.Hour)
-	if !p.scheduleAllows(firstAutumn) || !p.scheduleAllows(secondAutumn) {
+	if !rules.Allows(firstAutumn) || !rules.Allows(secondAutumn) {
 		t.Fatal("both occurrences of 02:30 must use the same local window")
 	}
 	if nextLocalMidnight(time.Date(2026, 3, 29, 0, 0, 0, 0, location)).Sub(time.Date(2026, 3, 29, 0, 0, 0, 0, location)) != 23*time.Hour {
@@ -129,8 +133,8 @@ func TestPlannedLockWarningsDistinguishBedtimeFromQuotaReset(t *testing.T) {
 		t.Fatalf("bedtime lock=%s", d.NextLockAt)
 	}
 	d = evaluatePolicy(userPolicy{DailyQuotaSeconds: 3600}, 0, now)
-	if !d.NextLockAt.IsZero() {
-		t.Fatal("normal midnight reset should not warn about locking")
+	if !d.NextLockAt.Equal(nextLocalMidnight(now)) {
+		t.Fatal("Saturday's hard lock should warn at midnight")
 	}
 	p = userPolicy{Weekdays: []weekdayPolicy{{Weekday: 6, Configured: true, Disabled: true, EndMinute: 1440}}}
 	d = evaluatePolicy(p, 0, now)

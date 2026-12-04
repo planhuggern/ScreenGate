@@ -17,7 +17,7 @@ import (
 )
 
 // Bump for each client release, including fixes distributed by the updater.
-const clientVersion = "2026.12.02.1"
+const clientVersion = "2026.12.04.1"
 
 type heartbeat struct {
 	SessionDiagnostics *sessiondiag.Report `json:"session_diagnostics,omitempty"`
@@ -183,9 +183,10 @@ func postHeartbeat(ctx context.Context, client *http.Client, endpoint, token str
 			return response{}, errors.New("offline policy does not match the server decision")
 		}
 		action, reason := "allow", "allowed"
+		_, hardReason := result.Policy.HardStart(at)
 		switch {
-		case result.Policy.BeforeWeekdayStart(at):
-			action, reason = "lock", screenpolicy.WeekdayStartReason
+		case hardReason != "":
+			action, reason = "lock", hardReason
 		case result.Policy.Paused:
 			action, reason = "lock", "paused"
 		case !result.Policy.Allows(at):
