@@ -9,11 +9,11 @@ import (
 	"screengate/internal/screenpolicy"
 )
 
-func TestHeartbeatEnforcesWeekdayStart(t *testing.T) {
+func TestHeartbeatEnforcesDailyStart(t *testing.T) {
 	a := securedApplication(t)
 	d := enrolledDevice(t, a, "child", "pc")
 	location := osloLocation(t)
-	now := time.Date(2026, 11, 9, 14, 59, 59, 0, location)
+	now := time.Date(2026, 11, 9, 8, 29, 59, 0, location)
 	a.service.now = func() time.Time { return now }
 	a.service.location = location
 	if err := a.service.setUserWarningOnly(d.User, true); err != nil {
@@ -40,7 +40,7 @@ func TestHeartbeatEnforcesWeekdayStart(t *testing.T) {
 		}
 		return got
 	}
-	if got := heartbeat("2026.12.02.1", true); got.Action != "lock" || got.Reason != screenpolicy.WeekdayStartReason ||
+	if got := heartbeat("2026.12.21.1", true); got.Action != "lock" || got.Reason != screenpolicy.WeekdayStartReason ||
 		got.Policy == nil || !got.Policy.WarningOnly || got.Policy.Allows(now) || !got.NextAllowedAt.Equal(now.Add(time.Second)) {
 		t.Fatalf("weekday lock: %+v", got)
 	}
@@ -48,26 +48,38 @@ func TestHeartbeatEnforcesWeekdayStart(t *testing.T) {
 		t.Fatalf("legacy lock: %+v", got)
 	}
 	now = now.Add(time.Second)
-	if got := heartbeat("2026.12.02.1", true); got.Action != "allow" {
-		t.Fatalf("weekday at 15:00: %+v", got)
+	if got := heartbeat("2026.12.21.1", true); got.Action != "allow" {
+		t.Fatalf("weekday at 08:30: %+v", got)
 	}
 	if err := a.service.setWeekdayPolicies(d.User, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, day := range []int{14, 15} {
+	for day := 9; day <= 15; day++ {
 		opening := time.Date(2026, 11, day, 8, 30, 0, 0, location)
+		reason := screenpolicy.WeekdayStartReason
+		if opening.Weekday() == time.Saturday || opening.Weekday() == time.Sunday {
+			reason = screenpolicy.WeekendStartReason
+		}
 		now = opening.Add(-time.Second)
-		if got := heartbeat("2026.12.04.1", true); got.Action != "lock" || got.Reason != screenpolicy.WeekendStartReason ||
+		if got := heartbeat("2026.12.21.1", true); got.Action != "lock" || got.Reason != reason ||
 			got.Policy == nil || !got.Policy.WarningOnly || got.Policy.Allows(now) ||
 			!got.NextAllowedAt.Equal(opening) || !got.NextTransitionAt.Equal(opening) {
-			t.Fatalf("weekend lock on %s: %+v", now, got)
+			t.Fatalf("morning lock on %s: %+v", now, got)
 		}
-		if got := heartbeat("2026.12.02.1", true); got.Action != "lock" || got.Reason != "schedule" || got.Policy != nil {
-			t.Fatalf("legacy weekend lock on %s: %+v", now, got)
+		if got := heartbeat("2026.12.04.1", true); got.Action != "lock" || got.Reason != reason ||
+			got.Policy == nil || got.Policy.Allows(now) {
+			t.Fatalf("legacy morning lock on %s: %+v", now, got)
+		}
+		if reason == screenpolicy.WeekendStartReason {
+			if got := heartbeat("2026.12.02.1", true); got.Action != "lock" || got.Reason != "schedule" || got.Policy != nil {
+				t.Fatalf("legacy weekend lock on %s: %+v", now, got)
+			}
 		}
 		now = opening
-		if got := heartbeat("2026.12.04.1", true); got.Action != "allow" {
-			t.Fatalf("weekend at 08:30 on %s: %+v", now, got)
+		for _, version := range []string{"2026.12.21.1", "2026.12.04.1"} {
+			if got := heartbeat(version, true); got.Action != "allow" || got.Policy == nil || !got.Policy.Allows(now) {
+				t.Fatalf("client %s at 08:30 on %s: %+v", version, now, got)
+			}
 		}
 	}
 }

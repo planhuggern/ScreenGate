@@ -10,8 +10,7 @@ import (
 
 var errInvalidPolicy = errors.New("invalid screen-time policy")
 
-const weekdayStartHour = 15
-const weekendStartMinute = 8*60 + 30
+const dailyStartMinute = 8*60 + 30
 
 type weekdayPolicy = screenpolicy.Weekday
 
@@ -51,8 +50,8 @@ func validateWeekdayPolicies(days []weekdayPolicy) error {
 func (p userPolicy) rules(date string) *screenpolicy.Rules {
 	return &screenpolicy.Rules{
 		DailyQuotaSeconds: p.DailyQuotaSeconds, Paused: p.Paused, WarningOnly: p.WarningOnly,
-		WeekdayStartHour: weekdayStartHour, WeekendStartMinute: weekendStartMinute,
-		Weekdays: p.Weekdays, BonusSeconds: p.BonusSeconds, BonusDate: date,
+		DailyStartMinute: dailyStartMinute,
+		Weekdays:         p.Weekdays, BonusSeconds: p.BonusSeconds, BonusDate: date,
 	}
 }
 

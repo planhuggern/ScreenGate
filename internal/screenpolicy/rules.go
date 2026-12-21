@@ -22,9 +22,11 @@ type Weekday struct {
 
 // Rules is a snapshot. A bonus belongs only to BonusDate; pause has no expiry.
 type Rules struct {
-	DailyQuotaSeconds  int       `json:"daily_quota_seconds"`
-	Paused             bool      `json:"paused"`
-	WarningOnly        bool      `json:"warning_only"`
+	DailyQuotaSeconds int  `json:"daily_quota_seconds"`
+	Paused            bool `json:"paused"`
+	WarningOnly       bool `json:"warning_only"`
+	DailyStartMinute  int  `json:"daily_start_minute,omitempty"`
+	// Legacy fields are used by older clients and saved snapshots.
 	WeekdayStartHour   int       `json:"weekday_start_hour,omitempty"`
 	WeekendStartMinute int       `json:"weekend_start_minute,omitempty"`
 	Weekdays           []Weekday `json:"weekdays"`
@@ -49,6 +51,9 @@ func ValidateWeekdays(days []Weekday) error {
 func (r Rules) Validate() error {
 	if r.DailyQuotaSeconds < 0 || r.DailyQuotaSeconds > 86400 || r.BonusSeconds < 0 || r.BonusSeconds > 86400 {
 		return errors.New("invalid policy quota or bonus")
+	}
+	if r.DailyStartMinute < 0 || r.DailyStartMinute >= 1440 {
+		return errors.New("invalid daily start minute")
 	}
 	if r.WeekdayStartHour < 0 || r.WeekdayStartHour > 23 {
 		return errors.New("invalid weekday start hour")
@@ -84,6 +89,9 @@ func (r Rules) HardStart(at time.Time) (time.Time, string) {
 	minute, reason := r.WeekdayStartHour*60, WeekdayStartReason
 	if at.Weekday() == time.Saturday || at.Weekday() == time.Sunday {
 		minute, reason = r.WeekendStartMinute, WeekendStartReason
+	}
+	if r.DailyStartMinute != 0 {
+		minute = r.DailyStartMinute
 	}
 	if at.Hour()*60+at.Minute() >= minute {
 		return time.Time{}, ""

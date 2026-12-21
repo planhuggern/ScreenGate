@@ -1,5 +1,9 @@
 # Endringslogg for Windows-klienten
 
+## 2026.12.21.1
+
+- Morgensperren varer til kl. 08.30 hver dag, også i modusen Kun advarsel og ved nettbrudd etter at klienten har mottatt regelen.
+
 ## 2026.12.04.1
 
 - Skjermtilgang sperres fram til kl. 08.30 lørdag og søndag, også i modusen Kun advarsel og ved nettbrudd etter at klienten har mottatt regelen.

@@ -12,18 +12,17 @@ import (
 func TestHardStartLocksOfflineInWarningMode(t *testing.T) {
 	for _, test := range []struct {
 		day, midnight string
-		startMinute   int
 		reason        string
 	}{
-		{"Saturday", "2026-11-07 00:00:00", 8*60 + 30, screenpolicy.WeekendStartReason},
-		{"Sunday", "2026-11-08 00:00:00", 8*60 + 30, screenpolicy.WeekendStartReason},
-		{"Monday", "2026-11-09 00:00:00", 15 * 60, screenpolicy.WeekdayStartReason},
+		{"Saturday", "2026-11-07 00:00:00", screenpolicy.WeekendStartReason},
+		{"Sunday", "2026-11-08 00:00:00", screenpolicy.WeekendStartReason},
+		{"Monday", "2026-11-09 00:00:00", screenpolicy.WeekdayStartReason},
 	} {
 		t.Run(test.day, func(t *testing.T) {
 			midnight := osloTime(t, test.midnight)
 			before := midnight.Add(-time.Second)
 			state := cachedState(t, before, screenpolicy.Rules{
-				WarningOnly: true, WeekdayStartHour: 15, WeekendStartMinute: 8*60 + 30,
+				WarningOnly: true, DailyStartMinute: 8*60 + 30,
 			}, 0)
 			locks := 0
 			client := clientLoop{
@@ -38,7 +37,7 @@ func TestHardStartLocksOfflineInWarningMode(t *testing.T) {
 			if locks != 1 || client.state.Reason != test.reason {
 				t.Fatalf("at midnight: locks=%d reason=%s", locks, client.state.Reason)
 			}
-			opening := midnight.Add(time.Duration(test.startMinute) * time.Minute)
+			opening := midnight.Add(8*time.Hour + 30*time.Minute)
 			client.enforce(opening.Add(-time.Second))
 			client.enforce(opening)
 			if locks != 2 || !client.state.allowed(opening) {

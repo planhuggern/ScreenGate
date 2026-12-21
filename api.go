@@ -108,6 +108,20 @@ func (a *application) heartbeatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	status, monitorReason = http.StatusOK, result.Reason
 	a.recordDeviceSeen(r, result.ReportedAt)
+	if result.Policy != nil && h.ClientVersion < "2026.12.21.1" {
+		// Older clients only support whole hours on weekdays. Round up for
+		// offline enforcement, but allow them to validate live replies from 08:30.
+		start := result.Policy.DailyStartMinute
+		at := result.ServerTime
+		minute := at.Hour()*60 + at.Minute()
+		hour := (start + 59) / 60
+		if minute >= start && minute < hour*60 && at.Weekday() != time.Saturday && at.Weekday() != time.Sunday {
+			hour = start / 60
+		}
+		result.Policy.WeekdayStartHour = hour
+		result.Policy.WeekendStartMinute = start
+		result.Policy.DailyStartMinute = 0
+	}
 	if (result.Reason == screenpolicy.WeekdayStartReason && !payload.SupportsWeekdayStart) ||
 		(result.Reason == screenpolicy.WeekendStartReason && h.ClientVersion < "2026.12.04.1") {
 		// Older clients accept a standalone lock but cannot validate this rule in a snapshot.
