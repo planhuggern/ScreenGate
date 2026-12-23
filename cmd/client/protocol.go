@@ -17,7 +17,7 @@ import (
 )
 
 // Bump for each client release, including fixes distributed by the updater.
-const clientVersion = "2026.12.22.1"
+const clientVersion = "2026.12.23.1"
 
 type heartbeat struct {
 	SessionDiagnostics *sessiondiag.Report `json:"session_diagnostics,omitempty"`

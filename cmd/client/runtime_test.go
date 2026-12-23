@@ -72,6 +72,7 @@ type loopHarness struct {
 	now            time.Time
 	path           string
 	polls          chan time.Time
+	pollFinished   chan struct{}
 	reports        chan time.Time
 	requests       chan loopRequest
 	saved          chan clientState
@@ -95,7 +96,7 @@ func startTestClient(t *testing.T, state clientState, now time.Time, path string
 	if state.UpdatedAt.IsZero() {
 		state.UpdatedAt = now
 	}
-	h := &loopHarness{t: t, now: now, path: path, polls: make(chan time.Time), reports: make(chan time.Time), requests: make(chan loopRequest), saved: make(chan clientState, 1024), done: make(chan struct{})}
+	h := &loopHarness{t: t, now: now, path: path, polls: make(chan time.Time), pollFinished: make(chan struct{}), reports: make(chan time.Time), requests: make(chan loopRequest), saved: make(chan clientState, 1024), done: make(chan struct{})}
 	h.session.Store("active")
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
@@ -104,6 +105,12 @@ func startTestClient(t *testing.T, state clientState, now time.Time, path string
 	config := clientConfig{Server: "http://test.invalid/heartbeat", User: "child", DeviceID: "pc", Token: "test-secret"}
 	runtime := clientRuntime{
 		now: h.time, pollTicks: h.polls, reportTicks: h.reports, httpClient: client,
+		pollComplete: func() {
+			select {
+			case h.pollFinished <- struct{}{}:
+			case <-ctx.Done():
+			}
+		},
 		save: func(state clientState) error {
 			// Exercise real signing/storage and detach the Report pointer before
 			// handing a snapshot to the test goroutine.
@@ -181,9 +188,9 @@ func (h *loopHarness) await(matches func(clientState) bool) clientState {
 		select {
 		case state := <-h.saved:
 			if matches(state) {
-				// A tick can only be received after the preceding result/poll
-				// has finished, including enforcement after its save.
-				h.send(h.polls)
+				// Finish the synchronization poll before the test changes
+				// the simulated clock or Windows session.
+				h.pollTick()
 				return state
 			}
 		case <-deadline:
@@ -193,13 +200,23 @@ func (h *loopHarness) await(matches func(clientState) bool) clientState {
 	}
 }
 
+func (h *loopHarness) pollTick() {
+	h.t.Helper()
+	h.send(h.polls)
+	select {
+	case <-h.pollFinished:
+	case <-time.After(5 * time.Second):
+		h.t.Fatal("client loop did not finish the poll")
+	}
+}
+
 func (h *loopHarness) poll(after time.Duration) clientState {
 	h.t.Helper()
 	h.mu.Lock()
 	h.now = h.now.Add(after)
 	now := h.now
 	h.mu.Unlock()
-	h.send(h.polls)
+	h.pollTick()
 	return h.await(func(s clientState) bool { return s.UpdatedAt.Equal(now) })
 }
 

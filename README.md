@@ -79,7 +79,7 @@ Installasjonsveiviseren spør om modus: velg **1 – Testmodus** (eller trykk En
 
 Serveren må bygges og startes på nytt før det oppdaterte installasjonsskriptet lastes ned (med Docker Compose: `docker compose up --build -d`). Bruk det nye skriptet; gamle skript har ikke beskyttelsen. Det nye skriptet gir klienten et eksplisitt modusflagg, slik at eldre klienter uten støtte avslutter i stedet for å ignorere testmodus.
 
-Klienten logger i den styrte brukerens **%LOCALAPPDATA%\ScreenGate\client.log**. Konfigurasjonen ligger i **C:\ProgramData\ScreenGate\<Windows-SID>\client.json**.
+Fra klientversjon **2026.12.23.1** lagres driftslogger, Go-krasj og diagnostikk for heng i **%LOCALAPPDATA%\ScreenGate\diagnostics**. De siste sju dagene sendes automatisk når klienten har kontakt med serveren. Loggene kan lastes ned per enhet i den innloggede foreldreoversikten. Tidlige oppstartsfeil logges fortsatt i **%LOCALAPPDATA%\ScreenGate\client.log**. Konfigurasjonen ligger i **C:\ProgramData\ScreenGate\<Windows-SID>\client.json**.
 
 ### Avinstallering
 

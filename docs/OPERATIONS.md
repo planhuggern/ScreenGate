@@ -57,7 +57,7 @@ CSV-eksporten inneholder syv kalenderdager med forbruk; den er ikke en fullstend
 - Program: `C:\Program Files\ScreenGate\screengate-client.exe`.
 - Konfigurasjon: `C:\ProgramData\ScreenGate\<SID>\client.json`.
 - Oppgave: `ScreenGate Client <SID>`, ved innlogging for valgt bruker.
-- Klienttilstand og logg: `%LOCALAPPDATA%\ScreenGate` i den styrte brukerens profil.
+- Klienttilstand og tidlig oppstartslogg ligger i `%LOCALAPPDATA%\ScreenGate` i den styrte brukerens profil. Fra versjon `2026.12.23.1` ligger aktive drifts- og krasjlogger i undermappen `diagnostics`. Hent de siste sju dagene med **Last ned klientlogg** under enheten i foreldreoversikten.
 
 Programfilen deles mellom brukere på samme PC; konfigurasjon, oppgave og lokale tillatelser er separate. Installasjonen stopper kjente ScreenGate-oppgaver mens programfilen byttes. En eksisterende fil erstattes med sikkerhetskopi og forsøkes gjenopprettet ved feil. Hvis automatisk gjenoppretting feiler, beholdes sikkerhetskopien og plasseringen skrives ut.
 

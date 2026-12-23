@@ -15,6 +15,7 @@ import (
 type clientRuntime struct {
 	now               func() time.Time
 	pollTicks         <-chan time.Time
+	pollComplete      func()
 	reportTicks       <-chan time.Time
 	httpClient        *http.Client
 	save              func(clientState) error
@@ -76,6 +77,9 @@ func runClient(ctx context.Context, config clientConfig, state clientState, guar
 			return
 		case <-runtime.pollTicks:
 			client.poll(runtime.now())
+			if runtime.pollComplete != nil {
+				runtime.pollComplete()
+			}
 		case <-runtime.reportTicks:
 			client.report()
 		case result := <-client.heartbeatResults:

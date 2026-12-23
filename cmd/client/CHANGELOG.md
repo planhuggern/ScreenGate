@@ -1,5 +1,9 @@
 # Endringslogg for Windows-klienten
 
+## 2026.12.23.1
+
+- Klienten lagrer driftslogger, Go-krasj og diagnostikk når klientløkken henger. Den sender loggene automatisk til foreldreoversikten når den får kontakt med serveren. Historikken beholdes i sju dager.
+
 ## 2026.12.22.1
 
 - Klienten håndhever trekk fra dagens skjermtid også ved nettbrudd etter at den har mottatt justeringen. Dagens trekk utløper ved midnatt.

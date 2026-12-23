@@ -56,20 +56,25 @@ func main() {
 		log.Fatal(err)
 	}
 	guard := enforcement{enabled: options.lockingEnabled(config)}
-	log.Printf("test_mode=%t locking_enabled=%t", !guard.enabled, guard.enabled)
 	identity := stateIdentity(config.Server, config.DeviceID, config.User)
 	mutex, err := acquireClientMutex(identity)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer closeHandle.Call(mutex)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	httpClient := newHTTPClient()
+	var pollComplete func()
+	if diagnostics := startClientDiagnostics(ctx, filepath.Join(clientDataDir(), "diagnostics", identity[:16]), config, httpClient); diagnostics != nil {
+		pollComplete = func() { diagnostics.progress.Add(1) }
+	}
+	log.Printf("test_mode=%t locking_enabled=%t", !guard.enabled, guard.enabled)
 	statePath := filepath.Join(clientDataDir(), "state-"+identity[:16]+".json")
 	state, err := loadState(statePath, identity, config.Token, time.Now())
 	if err != nil {
 		log.Printf("saved authorization unavailable: %v", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	reportTicker := time.NewTicker(30 * time.Second)
 	pollTicker := time.NewTicker(time.Second)
 	defer reportTicker.Stop()
@@ -79,8 +84,9 @@ func main() {
 	runClient(ctx, config, state, guard, clientRuntime{
 		now:          time.Now,
 		pollTicks:    pollTicker.C,
+		pollComplete: pollComplete,
 		reportTicks:  reportTicker.C,
-		httpClient:   newHTTPClient(),
+		httpClient:   httpClient,
 		save:         func(state clientState) error { return saveState(statePath, config.Token, state) },
 		sessionState: currentSessionObservation,
 		lock: func() {
