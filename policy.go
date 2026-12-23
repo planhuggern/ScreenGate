@@ -66,8 +66,8 @@ func nextLocalMidnight(at time.Time) time.Time {
 func evaluatePolicy(p userPolicy, total int, now time.Time) policyDecision {
 	rules := p.rules(now.Format("2006-01-02"))
 	quota := rules.QuotaAt(now)
-	d := policyDecision{Action: "allow", Reason: "allowed", QuotaSeconds: quota, Unlimited: quota == 0, NextTransitionAt: nextLocalMidnight(now)}
-	if quota > 0 {
+	d := policyDecision{Action: "allow", Reason: "allowed", QuotaSeconds: quota, Unlimited: rules.UnlimitedAt(now), NextTransitionAt: nextLocalMidnight(now)}
+	if !d.Unlimited {
 		d.RemainingSeconds = max(0, quota-total)
 	}
 	hardStart, hardReason := rules.HardStart(now)
@@ -87,7 +87,7 @@ func evaluatePolicy(p userPolicy, total int, now time.Time) policyDecision {
 		if !d.NextAllowedAt.IsZero() && d.NextAllowedAt.Before(d.NextTransitionAt) {
 			d.NextTransitionAt = d.NextAllowedAt
 		}
-	} else if quota > 0 && total >= quota {
+	} else if !d.Unlimited && total >= quota {
 		d.Action, d.Reason = "lock", "quota"
 		next := nextLocalMidnight(now)
 		if rules.Allows(next) {
@@ -105,7 +105,7 @@ func evaluatePolicy(p userPolicy, total int, now time.Time) policyDecision {
 			}
 		}
 		d.LeaseSeconds = 90
-		if quota > 0 {
+		if !d.Unlimited {
 			d.LeaseSeconds = min(d.LeaseSeconds, d.RemainingSeconds)
 		}
 		d.LeaseSeconds = min(d.LeaseSeconds, max(0, int(d.NextTransitionAt.Sub(now)/time.Second)))

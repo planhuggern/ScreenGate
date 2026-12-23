@@ -97,7 +97,7 @@ func TestBonusExpiresAndNeverBypassesPauseOrSchedule(t *testing.T) {
 	if err := s.setUserQuota("child", 60); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.addBonusMinutes("child", 15); err != nil {
+	if err := s.adjustBonusMinutes("child", 15); err != nil {
 		t.Fatal(err)
 	}
 	policy, err := s.userPolicy("child")
@@ -152,7 +152,7 @@ func TestPolicyVersionsOnlyChangeForRealEdits(t *testing.T) {
 		{func() error {
 			return s.setWeekdayPolicies(user, []weekdayPolicy{{Weekday: 6, Configured: true, QuotaSeconds: 7200, EndMinute: 1440}})
 		}, 3},
-		{func() error { return s.addBonusMinutes(user, 15) }, 4},
+		{func() error { return s.adjustBonusMinutes(user, 15) }, 4},
 		{func() error { return s.clearBonus(user) }, 5},
 		{func() error { return s.clearBonus(user) }, 5},
 		{func() error { return s.setWeekdayPolicies(user, nil) }, 6},

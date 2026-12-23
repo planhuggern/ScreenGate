@@ -62,6 +62,57 @@ func TestAdminControlWorkflow(t *testing.T) {
 	}
 }
 
+func TestAdminDailyQuotaAdjustment(t *testing.T) {
+	a := securedApplication(t)
+	location := osloLocation(t)
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, location)
+	a.service.location = location
+	a.service.now = func() time.Time { return now }
+	if err := a.service.setUserQuota("child", 3600); err != nil {
+		t.Fatal(err)
+	}
+	post := func(action, minutes string) {
+		t.Helper()
+		form := url.Values{"user": {"child"}, "action": {action}, "minutes": {minutes}}
+		w := serve(a, adminRequest(a, http.MethodPost, a.adminPath+"/user-bonus", form))
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("adjustment status=%d body=%s", w.Code, w.Body)
+		}
+	}
+	check := func(used, adjustment, quota, remaining int, action string) {
+		t.Helper()
+		policy, err := a.service.userPolicy("child")
+		if err != nil || policy.BonusSeconds != adjustment {
+			t.Fatalf("policy=%+v err=%v", policy, err)
+		}
+		decision := evaluatePolicy(policy, used, now)
+		if decision.QuotaSeconds != quota || decision.RemainingSeconds != remaining || decision.Unlimited || decision.Action != action {
+			t.Fatalf("decision=%+v", decision)
+		}
+	}
+	post("adjust", "5")
+	post("adjust", "-15")
+	check(1200, -600, 3000, 1800, "allow")
+	w := serve(a, adminRequest(a, http.MethodGet, a.adminPath, nil))
+	for _, want := range []string{`value="-15"`, `value="-5"`, "10 min er trukket fra i dag."} {
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("dashboard status=%d, missing %q", w.Code, want)
+		}
+	}
+	post("adjust", "-5")
+	check(3000, -900, 2700, 0, "lock")
+	post("adjust", "-60")
+	check(0, -4500, 0, 0, "lock")
+	post("reset", "")
+	check(0, 0, 3600, 3600, "allow")
+	post("adjust", "-15")
+	now = nextLocalMidnight(now)
+	policy, err := a.service.userPolicy("child")
+	if err != nil || policy.BonusSeconds != 0 || policy.DailyQuotaSeconds != 3600 {
+		t.Fatalf("policy after midnight=%+v err=%v", policy, err)
+	}
+}
+
 func TestAdminDeleteUserRemovesAllUserData(t *testing.T) {
 	a := securedApplication(t)
 	if err := a.service.setUserQuota("remove-me", 3600); err != nil {

@@ -146,7 +146,7 @@ func (r *repository) setUserWarningOnly(user string, warningOnly bool) error {
 }
 
 func (r *repository) changeBonus(user, date string, seconds int, clear bool) error {
-	if !validPolicyUser(user) || seconds < 0 || seconds > 86400 {
+	if !validPolicyUser(user) || seconds < -86400 || seconds > 86400 {
 		return errInvalidPolicy
 	}
 	tx, err := r.db.Begin()
@@ -163,7 +163,7 @@ func (r *repository) changeBonus(user, date string, seconds int, clear bool) err
 	if clear {
 		updated = 0
 	}
-	if updated > 86400 {
+	if updated < -86400 || updated > 86400 {
 		return errInvalidPolicy
 	}
 	if updated == current {

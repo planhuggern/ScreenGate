@@ -17,7 +17,7 @@ import (
 )
 
 // Bump for each client release, including fixes distributed by the updater.
-const clientVersion = "2026.12.21.1"
+const clientVersion = "2026.12.22.1"
 
 type heartbeat struct {
 	SessionDiagnostics *sessiondiag.Report `json:"session_diagnostics,omitempty"`
@@ -191,7 +191,7 @@ func postHeartbeat(ctx context.Context, client *http.Client, endpoint, token str
 			action, reason = "lock", "paused"
 		case !result.Policy.Allows(at):
 			action, reason = "lock", "schedule"
-		case result.QuotaSeconds > 0 && result.RemainingSeconds == 0:
+		case !result.Policy.UnlimitedAt(at) && result.RemainingSeconds == 0:
 			action, reason = "lock", "quota"
 		}
 		if result.Action != action || result.Reason != reason {

@@ -91,7 +91,7 @@ Eksempel på tillatelse:
 }
 ```
 
-`action` er `allow` eller `lock`. `reason` er `allowed`, `paused`, `schedule` eller `quota`. `quota_seconds=0` og `unlimited=true` betyr ubegrenset dagskvote; pause og tidsplan gjelder fortsatt. `remaining_seconds=0` alene kan derfor ikke brukes til å bestemme om brukeren er låst.
+`action` er `allow` eller `lock`. `reason` er `allowed`, `paused`, `schedule` eller `quota`. `unlimited=true` betyr ubegrenset dagskvote. Med `unlimited=false` kan `quota_seconds=0` bety at dagens ramme er trukket ned til null. Bruk `action` for å avgjøre om skjermtilgang er tillatt.
 
 Fra klientversjon **2026.10.28.1** kontrollerer klienten:
 
@@ -103,7 +103,7 @@ Ved kontaktfeil beholdes beslutning, restkvote og stengetid. `lease_seconds` og 
 
 ### Lagret ukeplan fra klient 2026.10.28.3
 
-`policy` inneholder reglene som brukes lokalt ved kontaktbrudd. `daily_quota_seconds` er standardkvoten, `paused` gjelder uten sluttdato, og `bonus_seconds` gjelder bare `bonus_date`. Bonus øker bare en begrenset kvote. `weekdays` inneholder normalt syv objekter med feltene `weekday` (søndag=0), `configured`, `quota_seconds`, `disabled`, `start_minute` og `end_minute`.
+`policy` inneholder reglene som brukes lokalt ved kontaktbrudd. `daily_quota_seconds` er standardkvoten, `paused` gjelder uten sluttdato, og `bonus_seconds` gjelder bare `bonus_date`. Fra klientversjon **2026.12.22.1** kan `bonus_seconds` også være negativ. Justeringen gjelder bare en begrenset kvote, som kan reduseres ned til null. `weekdays` inneholder normalt syv objekter med feltene `weekday` (søndag=0), `configured`, `quota_seconds`, `disabled`, `start_minute` og `end_minute`.
 
 En ukedag som mangler eller har `configured=false` arver standardkvoten og tillater hele dagen. En konfigurert dag bruker egen kvote og tidsvindu. `disabled=true` stenger hele den kalenderdagen. Tidsvinduet inkluderer startminuttet og utelukker sluttminuttet; `end_minute=1440` betyr slutten av dagen. Start større enn slutt betyr et vindu over midnatt. En uttrykkelig stengt påfølgende dag overstyrer dette vinduet. Lik start og slutt er ugyldig; hele dagen angis med 0–1440.
 

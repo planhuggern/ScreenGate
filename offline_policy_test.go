@@ -103,7 +103,7 @@ func TestHeartbeatPublishesCalendarRulesAlongsideCurrentDecision(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.service.addBonusMinutes(d.User, 5); err != nil {
+	if err := a.service.adjustBonusMinutes(d.User, 5); err != nil {
 		t.Fatal(err)
 	}
 	for _, paused := range []bool{false, true} {
@@ -130,6 +130,47 @@ func TestHeartbeatPublishesCalendarRulesAlongsideCurrentDecision(t *testing.T) {
 		}
 		if (got.Action == "lock") != paused || got.PolicyVersion == 0 {
 			t.Fatal("server decision lost current pause or version")
+		}
+	}
+}
+
+func TestHeartbeatPublishesReducedQuotaToCurrentAndOlderClients(t *testing.T) {
+	a := securedApplication(t)
+	d := enrolledDevice(t, a, "child", "pc")
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	a.service.now = func() time.Time { return now }
+	a.service.location = time.UTC
+	if err := a.service.setUserQuota(d.User, 600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.service.setUserWarningOnly(d.User, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.service.adjustBonusMinutes(d.User, -15); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		version string
+		quota   int
+		bonus   int
+	}{
+		{"2026.12.22.1", 0, -900},
+		{"2026.12.21.1", 1, 0},
+	} {
+		body, err := json.Marshal(heartbeat{User: d.User, DeviceID: d.DeviceID, ClientVersion: test.version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := serve(a, deviceRequest(d.Token, string(body)))
+		var got response
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("heartbeat: %d %v %s", w.Code, err, w.Body.String())
+		}
+		if got.Action != "lock" || got.Reason != "quota" || got.Unlimited || got.QuotaSeconds != test.quota ||
+			got.RemainingSeconds != 0 || got.Policy == nil || !got.Policy.WarningOnly ||
+			got.Policy.BonusSeconds != test.bonus || got.Policy.QuotaAt(now) != test.quota ||
+			got.Policy.QuotaAt(now.AddDate(0, 0, 1)) != 600 {
+			t.Fatalf("client %s: %+v, policy=%+v", test.version, got, got.Policy)
 		}
 	}
 }

@@ -65,8 +65,8 @@
           </div>
 
           <div class="usage-row"><p class="used" title="{{duration .TotalSeconds}}">{{humanDuration .TotalSeconds}} <small>brukt</small></p><p class="remaining">{{if .Unlimited}}Ingen dagsgrense{{else}}<strong>{{humanDuration .RemainingSeconds}}</strong> igjen{{end}}</p></div>
-          <progress class="usage-progress{{if eq .UsagePercent 100}} exhausted{{end}}" max="100" value="{{.UsagePercent}}" aria-label="{{.User}}: {{humanDuration .TotalSeconds}} brukt av {{quota .QuotaSeconds}}">{{.UsagePercent}} %</progress>
-          <div class="usage-meta"><span>Dagens ramme: {{quota .QuotaSeconds}}</span><span>{{if not .Unlimited}}{{.UsagePercent}} % brukt{{else}}&nbsp;{{end}}</span></div>
+          <progress class="usage-progress{{if eq .UsagePercent 100}} exhausted{{end}}" max="100" value="{{.UsagePercent}}" aria-label="{{.User}}: {{humanDuration .TotalSeconds}} brukt av {{quota .QuotaSeconds .Unlimited}}">{{.UsagePercent}} %</progress>
+          <div class="usage-meta"><span>Dagens ramme: {{quota .QuotaSeconds .Unlimited}}</span><span>{{if not .Unlimited}}{{.UsagePercent}} % brukt{{else}}&nbsp;{{end}}</span></div>
           <p class="status-detail">{{.StatusDetail}}</p>
           <p class="help">Modus: {{if .WarningOnly}}Kun advarsel{{else}}Blokker{{end}}</p>
 
@@ -78,15 +78,17 @@
               {{if .Paused}}<input type="hidden" name="paused" value="false"><button class="button soft compact" type="submit">Åpne skjermtilgang</button>{{else}}<input type="hidden" name="paused" value="true"><button class="button pause compact" type="submit">{{template "icon-pause"}}Sett på pause</button>{{end}}
             </form>
             <form class="bonus-form" method="post" action="{{$.AdminPath}}/user-bonus">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="user" value="{{.User}}"><input type="hidden" name="action" value="add">
-              <span>Ekstra i dag</span>
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="user" value="{{.User}}"><input type="hidden" name="action" value="adjust">
+              <span>Juster i dag</span>
+              <button class="button compact" type="submit" name="minutes" value="-15" aria-label="Trekk 15 minutter fra skjermtiden til {{.User}} i dag">−15 min</button>
+              <button class="button compact" type="submit" name="minutes" value="-5" aria-label="Trekk 5 minutter fra skjermtiden til {{.User}} i dag">−5 min</button>
               <button class="button compact" type="submit" name="minutes" value="5" aria-label="Gi {{.User}} 5 minutter ekstra i dag">+5 min</button>
               <button class="button compact" type="submit" name="minutes" value="15" aria-label="Gi {{.User}} 15 minutter ekstra i dag">+15 min</button>
               <button class="button compact" type="submit" name="minutes" value="30" aria-label="Gi {{.User}} 30 minutter ekstra i dag">+30 min</button>
             </form>
           </div>
           <details class="danger-zone"><summary>Slett bruker</summary><p class="help">Fjerner kvote, regler, historikk og alle tilkoblede enheter permanent.</p><form method="post" action="{{$.AdminPath}}/user-delete"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="user" value="{{.User}}"><input type="hidden" name="confirm" value="delete"><button class="button compact danger" type="submit">Bekreft sletting av {{.User}}</button></form></details>
-          {{if .BonusSeconds}}<div class="bonus-note"><span>{{humanDuration .BonusSeconds}} ekstra er lagt til i dag.</span><form method="post" action="{{$.AdminPath}}/user-bonus"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="user" value="{{.User}}"><input type="hidden" name="action" value="reset"><button class="text-button" type="submit" aria-label="Fjern dagens ekstratid for {{.User}}">Fjern ekstratid</button></form></div>{{end}}
+          {{if .Adjustment}}<div class="bonus-note"><span>{{.Adjustment}}</span><form method="post" action="{{$.AdminPath}}/user-bonus"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="user" value="{{.User}}"><input type="hidden" name="action" value="reset"><button class="text-button" type="submit" aria-label="Nullstill dagens tidsjustering for {{.User}}">Nullstill justering</button></form></div>{{end}}
 
           <details class="rule-editor">
             <summary>Grenser og ukeplan <span class="sr-only">for {{.User}}</span></summary>

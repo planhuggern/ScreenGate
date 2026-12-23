@@ -64,6 +64,7 @@ type userCard struct {
 	Status       string
 	StatusTone   string
 	StatusDetail string
+	Adjustment   string
 	UsagePercent int
 	LastSeen     string
 	RuleDays     []ruleDay
@@ -90,7 +91,7 @@ func (d dashboard) Summary() dashboardSummary {
 		if item.Paused {
 			result.Paused++
 		}
-		if !item.Unlimited && item.QuotaSeconds > 0 {
+		if !item.Unlimited {
 			result.Limited++
 		}
 		for _, day := range item.History {
@@ -136,8 +137,16 @@ func (d dashboard) Users() []userCard {
 		card := userCard{activity: item, Index: index, Initials: initials(item.User), LastSeen: lastSeen(item.LastReportedAt)}
 		card.Status, card.StatusTone, card.StatusDetail = policyStatus(item)
 		card.HourlyChart = buildHourlyChart(item.HourlyUsage)
+		switch {
+		case item.BonusSeconds > 0:
+			card.Adjustment = humanDuration(item.BonusSeconds) + " ekstra er lagt til i dag."
+		case item.BonusSeconds < 0:
+			card.Adjustment = humanDuration(-item.BonusSeconds) + " er trukket fra i dag."
+		}
 		if item.QuotaSeconds > 0 {
 			card.UsagePercent = min(100, max(0, int(float64(item.TotalSeconds)/float64(item.QuotaSeconds)*100)))
+		} else if !item.Unlimited {
+			card.UsagePercent = 100
 		}
 		byDay := make(map[int]weekdayPolicy)
 		for _, day := range item.Weekdays {
@@ -171,7 +180,7 @@ func policyStatus(item activity) (label, tone, detail string) {
 		return "Skjermfri tid", "slate", detail
 	case item.Reason == "quota" || item.Action == "lock":
 		return "Dagens tid er brukt", "amber", "Dagens tidsgrense er nådd. Du kan gi litt ekstra tid nedenfor."
-	case item.Unlimited || item.QuotaSeconds == 0:
+	case item.Unlimited:
 		return "Uten tidsgrense", "slate", "Ingen daglig tidsgrense. Tidsplan og pause gjelder fortsatt."
 	default:
 		return "Tid igjen", "green", "Innenfor dagens tidsgrense og tidsplan."
@@ -246,8 +255,8 @@ var templateFunctions = template.FuncMap{
 	"minutes": func(seconds int) int {
 		return max(0, seconds) % 3600 / 60
 	},
-	"quota": func(seconds int) string {
-		if seconds <= 0 {
+	"quota": func(seconds int, unlimited bool) string {
+		if unlimited {
 			return "Ubegrenset"
 		}
 		return humanDuration(seconds)

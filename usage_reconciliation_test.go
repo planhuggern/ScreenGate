@@ -83,7 +83,7 @@ func TestUsageReconciliationCombinesDevicesAndCurrentParentRules(t *testing.T) {
 	if err != nil || got.DailyTotalSeconds != 900 || got.RemainingSeconds != 900 {
 		t.Fatalf("one device overwrote the other's use: %+v %v", got, err)
 	}
-	if err := s.addBonusMinutes("child", 5); err != nil {
+	if err := s.adjustBonusMinutes("child", 5); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.setUserPaused("child", true); err != nil {

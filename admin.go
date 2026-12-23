@@ -88,29 +88,30 @@ func (a *application) userBonusHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
-	switch r.PostForm.Get("action") {
+	action := r.PostForm.Get("action")
+	switch action {
 	case "reset":
 		err = a.service.clearBonus(user)
-	case "add", "":
+	case "adjust", "add", "":
 		minutes, parseErr := strconv.Atoi(r.PostForm.Get("minutes"))
-		if parseErr != nil || minutes < 1 || minutes > 1440 {
+		if parseErr != nil || (minutes < 0 && action != "adjust") {
 			http.Error(w, "invalid bonus minutes", http.StatusBadRequest)
 			return
 		}
-		err = a.service.addBonusMinutes(user, minutes)
+		err = a.service.adjustBonusMinutes(user, minutes)
 	default:
 		http.Error(w, "invalid bonus action", http.StatusBadRequest)
 		return
 	}
 	if err != nil {
 		if errors.Is(err, errInvalidPolicy) {
-			http.Error(w, "daily bonus limit reached", http.StatusBadRequest)
+			http.Error(w, "invalid daily quota adjustment", http.StatusBadRequest)
 		} else {
 			http.Error(w, "database error", http.StatusInternalServerError)
 		}
 		return
 	}
-	a.audit(user, "bonus", r.PostForm.Get("action")+" "+r.PostForm.Get("minutes"))
+	a.audit(user, "bonus", action+" "+r.PostForm.Get("minutes"))
 	http.Redirect(w, r, a.adminPath, http.StatusSeeOther)
 }
 

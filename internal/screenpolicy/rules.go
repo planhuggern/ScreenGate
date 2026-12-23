@@ -20,7 +20,7 @@ type Weekday struct {
 	EndMinute    int  `json:"end_minute"`
 }
 
-// Rules is a snapshot. A bonus belongs only to BonusDate; pause has no expiry.
+// Rules is a snapshot. A quota adjustment belongs only to BonusDate.
 type Rules struct {
 	DailyQuotaSeconds int  `json:"daily_quota_seconds"`
 	Paused            bool `json:"paused"`
@@ -49,7 +49,7 @@ func ValidateWeekdays(days []Weekday) error {
 }
 
 func (r Rules) Validate() error {
-	if r.DailyQuotaSeconds < 0 || r.DailyQuotaSeconds > 86400 || r.BonusSeconds < 0 || r.BonusSeconds > 86400 {
+	if r.DailyQuotaSeconds < 0 || r.DailyQuotaSeconds > 86400 || r.BonusSeconds < -86400 || r.BonusSeconds > 86400 {
 		return errors.New("invalid policy quota or bonus")
 	}
 	if r.DailyStartMinute < 0 || r.DailyStartMinute >= 1440 {
@@ -81,7 +81,12 @@ func (r Rules) QuotaAt(at time.Time) int {
 	if quota > 0 && at.Format("2006-01-02") == r.BonusDate {
 		quota += r.BonusSeconds
 	}
-	return quota
+	return max(0, quota)
+}
+
+// UnlimitedAt uses the base quota because a daily adjustment can exhaust a finite quota.
+func (r Rules) UnlimitedAt(at time.Time) bool {
+	return r.Day(at.Weekday()).QuotaSeconds == 0
 }
 
 // HardStart returns the opening boundary and reason while the hard lock applies.

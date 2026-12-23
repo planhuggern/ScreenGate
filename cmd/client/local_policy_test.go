@@ -67,6 +67,18 @@ func TestOfflineMidnightUsesNextWeekdayAndDropsBonus(t *testing.T) {
 	}
 }
 
+func TestOfflineZeroQuotaAdjustmentExpiresAtMidnight(t *testing.T) {
+	at := osloTime(t, "2026-12-22 23:59:50")
+	state := cachedState(t, at, screenpolicy.Rules{DailyQuotaSeconds: 600, BonusSeconds: -900}, 0)
+	if state.allowed(at) || state.Reason != "quota" || state.QuotaSeconds != 0 {
+		t.Fatalf("exhausted quota allowed use without a connection: %+v", state)
+	}
+	at = screenpolicy.MidnightAfter(at)
+	if !state.allowed(at) || state.RemainingSeconds != 600 {
+		t.Fatalf("new day did not restore the usual quota: %+v", state)
+	}
+}
+
 func TestOfflineScheduleClosesAndReopensWithoutQuotaRefill(t *testing.T) {
 	at := osloTime(t, "2026-10-28 19:59:58")
 	state := cachedState(t, at, screenpolicy.Rules{DailyQuotaSeconds: 600, Weekdays: []screenpolicy.Weekday{
@@ -214,7 +226,7 @@ func TestFirstCachedPolicyRetainsAcknowledgedUseFromNextDay(t *testing.T) {
 
 func TestPolicyProtocolRejectsInvalidSnapshots(t *testing.T) {
 	at := osloTime(t, "2026-10-28 12:00:00")
-	for _, mutation := range []string{"valid", "quota", "date", "timezone", "duplicate weekday", "negative bonus", "contradictory pause"} {
+	for _, mutation := range []string{"valid", "valid zero quota", "quota", "date", "timezone", "duplicate weekday", "out-of-range adjustment", "contradictory pause"} {
 		t.Run(mutation, func(t *testing.T) {
 			rules := &screenpolicy.Rules{DailyQuotaSeconds: 600, BonusDate: "2026-10-28"}
 			reply := response{Policy: rules, Action: "allow", Reason: "allowed", QuotaSeconds: 600, RemainingSeconds: 100,
@@ -228,8 +240,12 @@ func TestPolicyProtocolRejectsInvalidSnapshots(t *testing.T) {
 				reply.Timezone = "invalid-zone"
 			case "duplicate weekday":
 				rules.Weekdays = []screenpolicy.Weekday{{Weekday: 1}, {Weekday: 1}}
-			case "negative bonus":
-				rules.BonusSeconds = -1
+			case "valid zero quota":
+				rules.BonusSeconds = -900
+				reply.Action, reply.Reason = "lock", "quota"
+				reply.QuotaSeconds, reply.RemainingSeconds, reply.LeaseSeconds = 0, 0, 0
+			case "out-of-range adjustment":
+				rules.BonusSeconds = -86401
 			case "contradictory pause":
 				reply.Action, reply.Reason = "lock", "paused"
 			}
@@ -239,7 +255,7 @@ func TestPolicyProtocolRejectsInvalidSnapshots(t *testing.T) {
 			}))
 			defer server.Close()
 			_, err := postHeartbeat(context.Background(), newHTTPClient(), server.URL, "token", heartbeat{})
-			if (err == nil) != (mutation == "valid") {
+			if (err == nil) != (mutation == "valid" || mutation == "valid zero quota") {
 				t.Fatalf("unexpected snapshot validation result: %v", err)
 			}
 		})

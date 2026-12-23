@@ -128,6 +128,18 @@ func (a *application) heartbeatHandler(w http.ResponseWriter, r *http.Request) {
 		result.Policy = nil
 		result.Reason = "schedule"
 	}
+	if result.Policy != nil && result.Policy.BonusSeconds < 0 && h.ClientVersion < "2026.12.22.1" {
+		// Legacy snapshots can express the reduced quota as today's weekday quota.
+		// A one-second quota with zero remaining represents an exhausted zero quota.
+		result.Policy.BonusSeconds = 0
+		if !result.Unlimited {
+			day := result.Policy.Day(result.ServerTime.Weekday())
+			day.Configured = true
+			result.QuotaSeconds = max(1, result.QuotaSeconds)
+			day.QuotaSeconds = result.QuotaSeconds
+			result.Policy.Weekdays[day.Weekday] = day
+		}
+	}
 	writeJSON(w, http.StatusOK, response{
 		Policy: result.Policy, UsageAck: result.UsageAck, Timezone: result.Timezone,
 		Action: result.Action, Message: "ok", Reason: result.Reason,

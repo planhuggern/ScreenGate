@@ -48,14 +48,18 @@ func (a *application) recentAudit() ([]auditEvent, error) {
 			}
 		case "bonus":
 			if strings.HasPrefix(detail, "reset") {
-				event.Description = "Dagens ekstratid fjernet"
+				event.Description = "Dagens tidsjustering nullstilt"
 			} else {
 				fields := strings.Fields(detail)
 				minutes := 0
 				if len(fields) > 0 {
 					minutes, _ = strconv.Atoi(fields[len(fields)-1])
 				}
-				event.Description = "Lagt til " + humanDuration(minutes*60) + " ekstra i dag"
+				if minutes < 0 {
+					event.Description = "Trukket fra " + humanDuration(-minutes*60) + " i dag"
+				} else {
+					event.Description = "Lagt til " + humanDuration(minutes*60) + " ekstra i dag"
+				}
 			}
 		case "pairing":
 			event.Description = "Ny koblingskode laget"

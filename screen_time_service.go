@@ -195,8 +195,8 @@ func (s *screenTimeService) setUserWarningOnly(user string, warningOnly bool) er
 	return s.repository.setUserWarningOnly(user, warningOnly)
 }
 
-func (s *screenTimeService) addBonusMinutes(user string, minutes int) error {
-	if minutes < 1 || minutes > 1440 {
+func (s *screenTimeService) adjustBonusMinutes(user string, minutes int) error {
+	if minutes < -1440 || minutes > 1440 || minutes == 0 {
 		return errInvalidPolicy
 	}
 	s.mu.Lock()

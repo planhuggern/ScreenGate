@@ -47,7 +47,7 @@ func (s *clientState) refreshPolicy(now time.Time) {
 		s.Action, s.Reason = "lock", "paused"
 	case !allows:
 		s.Action, s.Reason = "lock", "schedule"
-	case s.QuotaSeconds > 0 && s.RemainingSeconds == 0:
+	case !s.CachedPolicy.UnlimitedAt(at) && s.RemainingSeconds == 0:
 		s.Action, s.Reason = "lock", "quota"
 	}
 	if s.NextScheduleCheck.IsZero() || !at.Before(s.NextScheduleCheck) {

@@ -1,5 +1,9 @@
 # Endringslogg for Windows-klienten
 
+## 2026.12.22.1
+
+- Klienten håndhever trekk fra dagens skjermtid også ved nettbrudd etter at den har mottatt justeringen. Dagens trekk utløper ved midnatt.
+
 ## 2026.12.21.1
 
 - Morgensperren varer til kl. 08.30 hver dag, også i modusen Kun advarsel og ved nettbrudd etter at klienten har mottatt regelen.
